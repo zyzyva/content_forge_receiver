@@ -16,7 +16,6 @@ defmodule ContentForgeReceiver.Handlers.CMSRouter do
   | Platform | Handler | Required metadata |
   |----------|---------|-------------------|
   | `"wordpress"` | `WordPress` | `wp_site_url`, `wp_username`, `wp_app_password` |
-  | `"ghost"` | `Ghost` | `ghost_api_url`, `ghost_api_key` |
   | `"generic"` | `Generic` | `generic_webhook_url` |
 
   ## ContentForge configuration
@@ -66,7 +65,6 @@ defmodule ContentForgeReceiver.Handlers.CMSRouter do
   """
   @spec handler_for(platform()) :: module() | nil
   def handler_for("wordpress"), do: ContentForgeReceiver.Handlers.WordPress
-  def handler_for("ghost"), do: ContentForgeReceiver.Handlers.Ghost
   def handler_for("generic"), do: ContentForgeReceiver.Handlers.Generic
   def handler_for(_), do: nil
 end

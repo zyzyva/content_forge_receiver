@@ -22,17 +22,6 @@ defmodule ContentForgeReceiver.Handlers.CMSRouterTest do
       assert :ok = CMSRouter.handle_content("Test Post", "# Hello", metadata)
     end
 
-    test "routes to Ghost handler for ghost platform" do
-      metadata = %{
-        "platform" => "ghost",
-        "ghost_api_url" => "https://example.com",
-        "ghost_api_key" => "secret-key",
-        "http_client" => MockHTTP
-      }
-
-      assert :ok = CMSRouter.handle_content("Ghost Post", "# Hello", metadata)
-    end
-
     test "routes to Generic handler for generic platform" do
       metadata = %{
         "platform" => "generic",
@@ -59,7 +48,6 @@ defmodule ContentForgeReceiver.Handlers.CMSRouterTest do
 
     test "handler_for/1 returns correct module for each platform" do
       assert CMSRouter.handler_for("wordpress") == ContentForgeReceiver.Handlers.WordPress
-      assert CMSRouter.handler_for("ghost") == ContentForgeReceiver.Handlers.Ghost
       assert CMSRouter.handler_for("generic") == ContentForgeReceiver.Handlers.Generic
       assert CMSRouter.handler_for("unknown") == nil
     end
