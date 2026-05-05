@@ -7,9 +7,11 @@ defmodule ContentForgeReceiver.Plug do
 
   ## Options
 
-    - `:handler` (required) — module implementing the `ContentForgeReceiver` behaviour
+    - `:handler` (required) — module implementing the `ContentForgeReceiver` behaviour.
+      Use `ContentForgeReceiver.Handlers.CMSRouter` to route to different handlers
+      based on the `platform` field in the payload metadata.
     - `:secret` — HMAC secret configured on the webhook in ContentForge (optional)
-    - `:path` — path to mount at (default: `"/content_forge/webhook"`)
+    - `:path` — path to mount at (default: `"}]/content_forge/webhook"`)
   """
 
   @behaviour Plug
