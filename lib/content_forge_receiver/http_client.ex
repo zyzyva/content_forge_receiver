@@ -6,7 +6,8 @@ defmodule ContentForgeReceiver.HTTPClient do
   (e.g. for testing with Mox).
   """
 
-  @callback post(String.t(), body :: map() | binary(), keyword()) :: {:ok, map()} | {:error, term()}
+  @callback post(String.t(), body :: map() | binary(), keyword()) ::
+              {:ok, map()} | {:error, term()}
 
   @default_http_client ContentForgeReceiver.HTTPClient.ReqImpl
 

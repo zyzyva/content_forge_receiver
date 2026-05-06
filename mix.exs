@@ -26,7 +26,6 @@ defmodule ContentForgeReceiver.MixProject do
       {:jason, "~> 1.4"},
       {:earmark, "~> 1.4"},
       {:plug_cowboy, "~> 2.7", only: :test},
-
       {:ex_doc, ">= 0.0.0", only: :dev, runtime: false}
     ]
   end

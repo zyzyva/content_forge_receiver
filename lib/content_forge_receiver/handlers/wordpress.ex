@@ -36,11 +36,34 @@ defmodule ContentForgeReceiver.Handlers.WordPress do
 
   @doc """
   Convert markdown body to HTML using Earmark.
+
+  Earmark returns `{:ok, html, warnings}` on success; warnings
+  are surfaced via Logger so they show up in operator output
+  without crashing the handler. A pattern of `{:ok, html, []}`
+  here would crash any time Earmark emitted a parse warning
+  (e.g. unclosed inline emphasis), and that surface is very
+  large for user-supplied markdown.
   """
   @spec markdown_to_html(String.t()) :: String.t()
   def markdown_to_html(markdown) do
-    {:ok, html, []} = Earmark.as_html(markdown, gfm: true, breaks: true)
-    html
+    case Earmark.as_html(markdown, gfm: true, breaks: true) do
+      {:ok, html, []} ->
+        html
+
+      {:ok, html, warnings} ->
+        Logger.warning(
+          "WordPressHandler: Earmark emitted #{length(warnings)} warning(s); first: #{inspect(List.first(warnings))}"
+        )
+
+        html
+
+      {:error, html, errors} ->
+        Logger.error(
+          "WordPressHandler: Earmark errors (#{length(errors)}): #{inspect(List.first(errors))}"
+        )
+
+        html
+    end
   end
 
   @doc """
@@ -108,6 +131,7 @@ defmodule ContentForgeReceiver.Handlers.WordPress do
     ]
 
     client = metadata["http_client"] || @http_client
+
     case client.post(api_url, body, headers) do
       {:ok, %{status: status, body: response}} when status in 200..201 ->
         post_url = response["link"] || response["guid"] || response["url"] || ""

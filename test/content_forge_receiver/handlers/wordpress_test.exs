@@ -11,7 +11,8 @@ defmodule ContentForgeReceiver.Handlers.WordPressTest do
 
   defmodule ErrorHTTP do
     def post(_url, _body, _headers) do
-      {:ok, %{status: 401, body: %{"code" => "rest_invalid_param", "message" => "Invalid password"}}}
+      {:ok,
+       %{status: 401, body: %{"code" => "rest_invalid_param", "message" => "Invalid password"}}}
     end
   end
 

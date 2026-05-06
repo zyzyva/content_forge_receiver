@@ -53,7 +53,9 @@ defmodule ContentForgeReceiver.Handlers.GenericTest do
       assert :ok = Generic.handle_content("Title", "Content", metadata)
 
       assert_receive {:post_called, _, _, headers}
-      assert {"Authorization", <<"Basic ", _::binary>>} = List.keyfind(headers, "Authorization", 0)
+
+      assert {"Authorization", <<"Basic ", _::binary>>} =
+               List.keyfind(headers, "Authorization", 0)
     end
 
     test "sends title, content, and filtered metadata" do
@@ -91,6 +93,33 @@ defmodule ContentForgeReceiver.Handlers.GenericTest do
       assert_receive {:post_called, _, _, headers}
       assert {"X-Source", "content-forge"} in headers
       assert {"X-Version", "1"} in headers
+    end
+
+    test "extra_headers do not leak into the JSON body's metadata" do
+      metadata = %{
+        "generic_webhook_url" => "https://hook.example.com/endpoint",
+        "generic_headers" => "{\"X-Source\":\"content-forge\",\"X-Version\":\"1\"}",
+        "product_slug" => "my-product",
+        "http_client" => MockHTTP
+      }
+
+      assert :ok = Generic.handle_content("Title", "Content", metadata)
+
+      assert_receive {:post_called, _, body, headers}
+      decoded = Jason.decode!(body)
+
+      # Headers reach the wire as HTTP headers...
+      assert {"X-Source", "content-forge"} in headers
+      assert {"X-Version", "1"} in headers
+
+      # ...and only as HTTP headers; the body's metadata stays
+      # clean of header keys / values.
+      refute Map.has_key?(decoded["metadata"], "X-Source")
+      refute Map.has_key?(decoded["metadata"], "X-Version")
+      refute Map.has_key?(decoded["metadata"], "generic_headers")
+
+      # Sanity: legitimate metadata keys still flow through.
+      assert decoded["metadata"]["product_slug"] == "my-product"
     end
 
     test "returns error on HTTP failure" do

@@ -95,10 +95,14 @@ defmodule ContentForgeReceiver.Handlers.Generic do
   defp not_blank(val, _field), do: {:ok, val}
 
   defp do_publish(title, markdown, metadata, config) do
-    # Strip platform-specific keys from metadata before including in payload
+    # Strip platform-specific + transport-specific keys from
+    # metadata before including in payload. `extra_headers` are
+    # transport concerns: they get attached to the outbound HTTP
+    # request in `build_headers/1`. Including them in the JSON
+    # body's metadata as well duplicates header values into the
+    # body (and could leak header-valued data downstream).
     filtered_metadata =
-      metadata
-      |> Map.drop([
+      Map.drop(metadata, [
         "platform",
         "generic_webhook_url",
         "generic_auth_type",
@@ -107,7 +111,6 @@ defmodule ContentForgeReceiver.Handlers.Generic do
         "generic_basic_password",
         "generic_headers"
       ])
-      |> Map.merge(config.extra_headers)
 
     payload = %{
       "title" => title,
@@ -120,6 +123,7 @@ defmodule ContentForgeReceiver.Handlers.Generic do
     headers = build_headers(config)
 
     client = metadata["http_client"] || @http_client
+
     case client.post(config.webhook_url, body, headers) do
       {:ok, %{status: status}} when status in 200..299 ->
         Logger.info("GenericHandler: delivered to #{config.webhook_url}, status #{status}")

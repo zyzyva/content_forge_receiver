@@ -47,16 +47,17 @@ defmodule ContentForgeReceiver.Handlers.CMSRouter do
   @impl ContentForgeReceiver
   def handle_content(title, markdown, metadata) do
     platform = metadata["platform"]
+    dispatch(handler_for(platform), platform, title, markdown, metadata)
+  end
 
-    handler = handler_for(platform)
+  defp dispatch(nil, platform, _title, _markdown, _metadata) do
+    Logger.warning("CMSRouter: no handler for platform \"#{platform}\"")
+    {:error, {:unknown_platform, platform}}
+  end
 
-    if is_atom(handler) and handler != nil do
-      Logger.info("CMSRouter: routing to #{inspect(handler)} for platform \"#{platform}\"")
-      apply(handler, :handle_content, [title, markdown, metadata])
-    else
-      Logger.warning("CMSRouter: no handler for platform \"#{platform}\"")
-      {:error, {:unknown_platform, platform}}
-    end
+  defp dispatch(handler, platform, title, markdown, metadata) when is_atom(handler) do
+    Logger.info("CMSRouter: routing to #{inspect(handler)} for platform \"#{platform}\"")
+    handler.handle_content(title, markdown, metadata)
   end
 
   @doc """
