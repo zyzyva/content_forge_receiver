@@ -145,4 +145,64 @@ defmodule ContentForgeReceiver.PlugTest do
       assert conn.status == 422
     end
   end
+
+  describe "handler dispatch routing" do
+    setup do
+      # Stub the markdown fetch so the plug actually reaches the
+      # handler (default `Req.get` against the unroutable test URL
+      # would short-circuit with a 422 from the R2-fetch failure).
+      Application.put_env(:content_forge_receiver, :markdown_fetcher, fn _url ->
+        {:ok, %{status: 200, body: "# stubbed markdown"}}
+      end)
+
+      on_exit(fn ->
+        Application.delete_env(:content_forge_receiver, :markdown_fetcher)
+      end)
+
+      :ok
+    end
+
+    defmodule UnknownPlatformHandler do
+      @behaviour ContentForgeReceiver
+      @impl true
+      def handle_content(_title, _markdown, _metadata) do
+        {:error, {:unknown_platform, "no_such_cms"}}
+      end
+    end
+
+    defmodule TransportErrorHandler do
+      @behaviour ContentForgeReceiver
+      @impl true
+      def handle_content(_title, _markdown, _metadata) do
+        {:error, "transport gone wrong"}
+      end
+    end
+
+    test "returns 422 (not 500) when the handler reports {:unknown_platform, _}" do
+      opts = ReceiverPlug.init(handler: UnknownPlatformHandler, secret: nil)
+
+      body =
+        build_payload(%{"platform" => "no_such_cms", "r2_url" => "https://r2.test/x.md"})
+
+      conn =
+        conn(:post, "/content_forge/webhook", body)
+        |> put_req_header("content-type", "application/json")
+        |> ReceiverPlug.call(opts)
+
+      assert conn.status == 422
+    end
+
+    test "still returns 500 for non-unknown-platform handler errors" do
+      opts = ReceiverPlug.init(handler: TransportErrorHandler, secret: nil)
+
+      body = build_payload(%{"r2_url" => "https://r2.test/x.md"})
+
+      conn =
+        conn(:post, "/content_forge/webhook", body)
+        |> put_req_header("content-type", "application/json")
+        |> ReceiverPlug.call(opts)
+
+      assert conn.status == 500
+    end
+  end
 end

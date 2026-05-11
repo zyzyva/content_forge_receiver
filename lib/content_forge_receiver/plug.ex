@@ -7,9 +7,11 @@ defmodule ContentForgeReceiver.Plug do
 
   ## Options
 
-    - `:handler` (required) — module implementing the `ContentForgeReceiver` behaviour
+    - `:handler` (required) — module implementing the `ContentForgeReceiver` behaviour.
+      Use `ContentForgeReceiver.Handlers.CMSRouter` to route to different handlers
+      based on the `platform` field in the payload metadata.
     - `:secret` — HMAC secret configured on the webhook in ContentForge (optional)
-    - `:path` — path to mount at (default: `"/content_forge/webhook"`)
+    - `:path` — path to mount at (default: `"}]/content_forge/webhook"`)
   """
 
   @behaviour Plug
@@ -64,6 +66,18 @@ defmodule ContentForgeReceiver.Plug do
         :ok ->
           send_resp(conn, 200, "ok")
 
+        {:error, {:unknown_platform, platform}} ->
+          # Permanent config error (the receiver has no handler
+          # mapping for this platform value). 422 stops ContentForge
+          # from retrying on a misconfiguration that will never
+          # succeed; the moduledoc on `CMSRouter` documents this
+          # contract.
+          Logger.warning(
+            "ContentForgeReceiver: unknown platform \"#{inspect(platform)}\", returning 422"
+          )
+
+          send_resp(conn, 422, "unknown platform")
+
         {:error, reason} ->
           Logger.error("ContentForgeReceiver: handler returned error: #{inspect(reason)}")
           send_resp(conn, 500, "handler error")
@@ -83,7 +97,9 @@ defmodule ContentForgeReceiver.Plug do
   end
 
   defp fetch_markdown(url) do
-    case Req.get(url) do
+    fetcher = Application.get_env(:content_forge_receiver, :markdown_fetcher, &default_get/1)
+
+    case fetcher.(url) do
       {:ok, %{status: 200, body: body}} when is_binary(body) ->
         {:ok, body}
 
@@ -94,6 +110,8 @@ defmodule ContentForgeReceiver.Plug do
         {:error, "R2 fetch failed: #{inspect(reason)}"}
     end
   end
+
+  defp default_get(url), do: Req.get(url)
 
   # Reads the body and caches it in conn so it can be inspected and re-read.
   defp read_body_cached(conn) do
