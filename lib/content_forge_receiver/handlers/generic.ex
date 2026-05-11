@@ -118,7 +118,7 @@ defmodule ContentForgeReceiver.Handlers.Generic do
       "metadata" => filtered_metadata
     }
 
-    body = Jason.encode!(payload)
+    body = JSON.encode!(payload)
 
     headers = build_headers(config)
 

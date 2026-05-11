@@ -106,7 +106,7 @@ defmodule ContentForgeReceiver.Handlers.GenericTest do
       assert :ok = Generic.handle_content("Title", "Content", metadata)
 
       assert_receive {:post_called, _, body, headers}
-      decoded = Jason.decode!(body)
+      decoded = JSON.decode!(body)
 
       # Headers reach the wire as HTTP headers...
       assert {"X-Source", "content-forge"} in headers
