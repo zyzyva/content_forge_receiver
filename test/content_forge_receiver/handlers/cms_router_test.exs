@@ -32,6 +32,17 @@ defmodule ContentForgeReceiver.Handlers.CMSRouterTest do
       assert :ok = CMSRouter.handle_content("Generic Post", "# Hello", metadata)
     end
 
+    test "routes to Substack handler for substack platform" do
+      metadata = %{
+        "platform" => "substack",
+        "substack_publication_url" => "https://yoursubstack.substack.com",
+        "substack_session_cookie" => "abc",
+        "http_client" => MockHTTP
+      }
+
+      assert :ok = CMSRouter.handle_content("Substack Post", "# Hello", metadata)
+    end
+
     test "returns error for unknown platform" do
       metadata = %{
         "platform" => "unknown_cms"
@@ -48,6 +59,7 @@ defmodule ContentForgeReceiver.Handlers.CMSRouterTest do
 
     test "handler_for/1 returns correct module for each platform" do
       assert CMSRouter.handler_for("wordpress") == ContentForgeReceiver.Handlers.WordPress
+      assert CMSRouter.handler_for("substack") == ContentForgeReceiver.Handlers.Substack
       assert CMSRouter.handler_for("generic") == ContentForgeReceiver.Handlers.Generic
       assert CMSRouter.handler_for("unknown") == nil
     end

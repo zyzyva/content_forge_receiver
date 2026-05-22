@@ -16,6 +16,7 @@ defmodule ContentForgeReceiver.Handlers.CMSRouter do
   | Platform | Handler | Required metadata |
   |----------|---------|-------------------|
   | `"wordpress"` | `WordPress` | `wp_site_url`, `wp_username`, `wp_app_password` |
+  | `"substack"` | `Substack` | `substack_publication_url`, `substack_session_cookie` |
   | `"generic"` | `Generic` | `generic_webhook_url` |
 
   ## ContentForge configuration
@@ -66,6 +67,7 @@ defmodule ContentForgeReceiver.Handlers.CMSRouter do
   """
   @spec handler_for(platform()) :: module() | nil
   def handler_for("wordpress"), do: ContentForgeReceiver.Handlers.WordPress
+  def handler_for("substack"), do: ContentForgeReceiver.Handlers.Substack
   def handler_for("generic"), do: ContentForgeReceiver.Handlers.Generic
   def handler_for(_), do: nil
 end
