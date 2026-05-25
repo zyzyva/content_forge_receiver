@@ -205,4 +205,135 @@ defmodule ContentForgeReceiver.PlugTest do
       assert conn.status == 500
     end
   end
+
+  describe "require_secret option" do
+    test "returns 503 when require_secret is true and secret is nil" do
+      opts = ReceiverPlug.init(handler: OkHandler, secret: nil, require_secret: true)
+
+      body = build_payload()
+
+      conn =
+        conn(:post, "/content_forge/webhook", body)
+        |> put_req_header("content-type", "application/json")
+        |> ReceiverPlug.call(opts)
+
+      assert conn.status == 503
+      assert conn.resp_body == "webhook receiver not configured"
+    end
+
+    test "proceeds normally when require_secret is true and secret is set" do
+      body = build_payload()
+      sig = sign(body, @secret)
+
+      opts =
+        ReceiverPlug.init(handler: OkHandler, secret: @secret, require_secret: true)
+
+      conn =
+        conn(:post, "/content_forge/webhook", body)
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("x-hub-signature-256", sig)
+        |> ReceiverPlug.call(opts)
+
+      # 422 from R2 fetch failure in test, not 503
+      refute conn.status == 503
+    end
+
+    test "accepts unsigned payloads when require_secret is false and secret is nil" do
+      body = build_payload()
+      opts = ReceiverPlug.init(handler: OkHandler, secret: nil, require_secret: false)
+
+      conn =
+        conn(:post, "/content_forge/webhook", body)
+        |> put_req_header("content-type", "application/json")
+        |> ReceiverPlug.call(opts)
+
+      # Not 503 and not 401 — proceeds to payload processing
+      refute conn.status == 503
+      refute conn.status == 401
+    end
+  end
+
+  describe "product_slugs option" do
+    setup do
+      Application.put_env(:content_forge_receiver, :markdown_fetcher, fn _url ->
+        {:ok, %{status: 200, body: "# stubbed markdown"}}
+      end)
+
+      on_exit(fn ->
+        Application.delete_env(:content_forge_receiver, :markdown_fetcher)
+      end)
+
+      :ok
+    end
+
+    test "rejects payload with unauthorized product_slug" do
+      opts =
+        ReceiverPlug.init(
+          handler: OkHandler,
+          secret: nil,
+          product_slugs: ["allowed-product"]
+        )
+
+      body = build_payload(%{"product_slug" => "other-product"})
+
+      conn =
+        conn(:post, "/content_forge/webhook", body)
+        |> put_req_header("content-type", "application/json")
+        |> ReceiverPlug.call(opts)
+
+      assert conn.status == 403
+      assert conn.resp_body == "product not authorized"
+    end
+
+    test "accepts payload with authorized product_slug" do
+      opts =
+        ReceiverPlug.init(
+          handler: OkHandler,
+          secret: nil,
+          product_slugs: ["my-product"]
+        )
+
+      body = build_payload(%{"product_slug" => "my-product"})
+
+      conn =
+        conn(:post, "/content_forge/webhook", body)
+        |> put_req_header("content-type", "application/json")
+        |> ReceiverPlug.call(opts)
+
+      assert conn.status == 200
+    end
+
+    test "accepts any product_slug when product_slugs is nil" do
+      opts = ReceiverPlug.init(handler: OkHandler, secret: nil, product_slugs: nil)
+
+      body = build_payload(%{"product_slug" => "anything-goes"})
+
+      conn =
+        conn(:post, "/content_forge/webhook", body)
+        |> put_req_header("content-type", "application/json")
+        |> ReceiverPlug.call(opts)
+
+      assert conn.status == 200
+    end
+
+    test "product_slug check happens after HMAC verification" do
+      opts =
+        ReceiverPlug.init(
+          handler: OkHandler,
+          secret: @secret,
+          product_slugs: ["allowed"]
+        )
+
+      body = build_payload(%{"product_slug" => "not-allowed"})
+
+      conn =
+        conn(:post, "/content_forge/webhook", body)
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("x-hub-signature-256", sign(body, "wrong-secret"))
+        |> ReceiverPlug.call(opts)
+
+      # Should be 401 (HMAC failure), not 403 (product check)
+      assert conn.status == 401
+    end
+  end
 end

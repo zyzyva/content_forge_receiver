@@ -11,7 +11,9 @@ defmodule ContentForgeReceiver.Plug do
       Use `ContentForgeReceiver.Handlers.CMSRouter` to route to different handlers
       based on the `platform` field in the payload metadata.
     - `:secret` — HMAC secret configured on the webhook in ContentForge (optional)
-    - `:path` — path to mount at (default: `"}]/content_forge/webhook"`)
+    - `:path` — path to mount at (default: `"/content_forge/webhook"`)
+    - `:require_secret` — when `true`, returns 503 if `:secret` is nil (default: `false`)
+    - `:product_slugs` — list of allowed product_slug values, or nil to accept any (default: `nil`)
   """
 
   @behaviour Plug
@@ -27,14 +29,28 @@ defmodule ContentForgeReceiver.Plug do
     handler = Keyword.fetch!(opts, :handler)
     secret = Keyword.get(opts, :secret)
     path = Keyword.get(opts, :path, @default_path)
-    %{handler: handler, secret: secret, path: path}
+    require_secret = Keyword.get(opts, :require_secret, false)
+    product_slugs = Keyword.get(opts, :product_slugs)
+
+    %{
+      handler: handler,
+      secret: secret,
+      path: path,
+      require_secret: require_secret,
+      product_slugs: product_slugs
+    }
   end
 
   @impl Plug
   def call(%Plug.Conn{request_path: path} = conn, %{path: path} = opts) do
-    conn
-    |> read_body_cached()
-    |> handle_request(opts)
+    if opts.require_secret and is_nil(opts.secret) do
+      Logger.warning("ContentForgeReceiver: secret required but not configured, returning 503")
+      send_resp(conn, 503, "webhook receiver not configured")
+    else
+      conn
+      |> read_body_cached()
+      |> handle_request(opts)
+    end
   end
 
   def call(conn, _opts), do: conn
@@ -43,7 +59,7 @@ defmodule ContentForgeReceiver.Plug do
     signature = Plug.Conn.get_req_header(conn, "x-hub-signature-256") |> List.first()
 
     if HMAC.valid?(body, opts.secret, signature) do
-      process_payload(conn, body, opts.handler)
+      process_payload(conn, body, opts.handler, opts.product_slugs)
     else
       Logger.warning("ContentForgeReceiver: invalid HMAC signature, rejecting delivery")
       send_resp(conn, 401, "invalid signature")
@@ -55,8 +71,9 @@ defmodule ContentForgeReceiver.Plug do
     send_resp(conn, 400, "bad request")
   end
 
-  defp process_payload(conn, body, handler) do
+  defp process_payload(conn, body, handler, product_slugs) do
     with {:ok, payload} <- JSON.decode(body),
+         :ok <- check_product_slug(payload, product_slugs, conn),
          {:ok, title} <- fetch_field(payload, "title"),
          {:ok, r2_url} <- fetch_field(payload, "r2_url"),
          {:ok, markdown} <- fetch_markdown(r2_url) do
@@ -83,9 +100,25 @@ defmodule ContentForgeReceiver.Plug do
           send_resp(conn, 500, "handler error")
       end
     else
+      {:forbidden, conn} ->
+        conn
+
       {:error, reason} ->
         Logger.error("ContentForgeReceiver: #{inspect(reason)}")
         send_resp(conn, 422, "unprocessable")
+    end
+  end
+
+  defp check_product_slug(_payload, nil, _conn), do: :ok
+
+  defp check_product_slug(payload, allowed_slugs, conn) do
+    slug = Map.get(payload, "product_slug")
+
+    if slug in allowed_slugs do
+      :ok
+    else
+      Logger.warning("ContentForgeReceiver: product_slug #{inspect(slug)} not authorized")
+      {:forbidden, send_resp(conn, 403, "product not authorized")}
     end
   end
 
